@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 const AuthContext = createContext(null);
@@ -7,21 +7,35 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = cargando
   const [profile, setProfile] = useState(null);
 
-  const [recoveryMode, setRecoveryMode] = useState(false);
+  // Detectar recovery desde la URL antes de que React la procese
+  const [recoveryMode, setRecoveryMode] = useState(() => {
+    const hash = new URLSearchParams(window.location.hash.replace("#", ""));
+    const search = new URLSearchParams(window.location.search);
+    return hash.get("type") === "recovery" || search.get("type") === "recovery";
+  });
+  const recoveryRef = useRef(recoveryMode);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-    });
+    // Registrar onAuthStateChange ANTES de getSession para no perder eventos
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
-        setUser(session?.user ?? null);
+        recoveryRef.current = true;
         setRecoveryMode(true);
-      } else {
         setUser(session?.user ?? null);
+      } else if (event === "USER_UPDATED" && recoveryRef.current) {
+        // Usuario actualizó su contraseña — salir de recovery mode
+        recoveryRef.current = false;
         setRecoveryMode(false);
+        setUser(session?.user ?? null);
+      } else if (!recoveryRef.current) {
+        setUser(session?.user ?? null);
       }
     });
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!recoveryRef.current) setUser(session?.user ?? null);
+    });
+
     return () => subscription.unsubscribe();
   }, []);
 
