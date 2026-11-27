@@ -50,6 +50,8 @@ import OwnersPanel from "./components/OwnersPanel";
 import DiceRoller from "./components/DiceRoller";
 import EditGameForm from "./components/EditGameForm";
 import SettingsPanel from "./components/SettingsPanel";
+import AccountPanel from "./components/AccountPanel";
+import { useAuth } from "./contexts/AuthContext";
 import GameHistoryPanel from "./components/GameHistoryPanel";
 
 function ListRow({ children, onClick }) {
@@ -110,6 +112,8 @@ function App() {
   const [showOwners, setShowOwners] = useState(false);
   const [showDice, setShowDice] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const { profile } = useAuth();
   const [editingGame, setEditingGame] = useState(null);
   const [typeFilter, setTypeFilter] = useState("all"); // "all" | "base" | "extras"
   const [showHistory, setShowHistory] = useState(false);
@@ -324,6 +328,7 @@ function App() {
         else if (showOwners) setShowOwners(false);
         else if (showDice) setShowDice(false);
         else if (showSettings) setShowSettings(false);
+        else if (showAccount) setShowAccount(false);
         else if (showHistory) setShowHistory(false);
       }
       if (selectedGame) {
@@ -333,7 +338,7 @@ function App() {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [selectedGame, editingGame, showAddForm, showQuickPicker, showMarathon, showLeaderboard, showOwners, showSettings, showHistory, navigateGame]);
+  }, [selectedGame, editingGame, showAddForm, showQuickPicker, showMarathon, showLeaderboard, showOwners, showSettings, showAccount, showHistory, navigateGame]);
 
   const handleConfigChange = (gameId, config) => {
     setGameConfigs((prev) => ({ ...prev, [gameId]: config }));
@@ -492,6 +497,11 @@ function App() {
               <button onClick={() => setShowSettings(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Configuración">
                 <Settings size={18} />
               </button>
+              <button onClick={() => setShowAccount(true)} className="p-1 rounded-full hover:ring-2 hover:ring-orange-200 transition-all cursor-pointer" title="Mi cuenta">
+                {profile?.avatar_url
+                  ? <img src={profile.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
+                  : <span className="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-xs font-semibold">{(profile?.display_name || "?").slice(0, 2).toUpperCase()}</span>}
+              </button>
               <button onClick={() => setShowAddForm(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-medium transition-colors cursor-pointer">
                 <Plus size={16} />
                 <span>Agregar</span>
@@ -510,6 +520,7 @@ function App() {
                 { label: "Leaderboard", icon: Trophy, action: () => { setShowLeaderboard(true); setShowMobileMenu(false); } },
                 { label: "Historial", icon: History, action: () => { setShowHistory(true); setShowMobileMenu(false); } },
                 { label: "Configuración", icon: Settings, action: () => { setShowSettings(true); setShowMobileMenu(false); } },
+                { label: "Mi cuenta", icon: UserCircle, action: () => { setShowAccount(true); setShowMobileMenu(false); } },
               ].map((item, i) => (
                 <button
                   key={item.label}
@@ -939,6 +950,7 @@ function App() {
       )}
       {showDice && <DiceRoller onClose={() => setShowDice(false)} />}
       {showSettings && <SettingsPanel games={games} onClose={() => setShowSettings(false)} />}
+      {showAccount && <AccountPanel onClose={() => setShowAccount(false)} />}
     </div>
   );
 }

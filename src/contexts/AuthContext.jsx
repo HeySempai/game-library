@@ -39,16 +39,18 @@ export function AuthProvider({ children }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  useEffect(() => {
+  const refreshProfile = async () => {
     if (!user) { setProfile(null); return; }
-    supabase.from("profiles").select("*").eq("id", user.id).single()
-      .then(({ data }) => setProfile(data));
-  }, [user]);
+    const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+    setProfile(data);
+  };
+
+  useEffect(() => { refreshProfile(); }, [user]);
 
   const signOut = () => supabase.auth.signOut();
 
   return (
-    <AuthContext.Provider value={{ user, profile, signOut, recoveryMode, loading: user === undefined }}>
+    <AuthContext.Provider value={{ user, profile, signOut, refreshProfile, recoveryMode, loading: user === undefined }}>
       {children}
     </AuthContext.Provider>
   );
