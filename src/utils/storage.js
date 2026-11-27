@@ -1,11 +1,17 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ownersData } from "../data/owners";
 
+// Active group scope — set by AppRouter when group is loaded
+let _activeGroupId = null;
+export function setActiveGroup(groupId) { _activeGroupId = groupId; }
+export function getActiveGroup() { return _activeGroupId; }
+
 // Victories now use the database
 export async function loadVictories() {
   const { data, error } = await supabase
     .from("victories")
     .select("*")
+    .eq("group_id", _activeGroupId)
     .order("date", { ascending: false });
   if (error) {
     console.error("Error loading victories:", error);
@@ -26,6 +32,7 @@ export async function addVictory(victory) {
       game_id: victory.gameId,
       winner: victory.winner,
       date: victory.date,
+      group_id: _activeGroupId,
     })
     .select()
     .single();
@@ -49,7 +56,10 @@ export async function loadPlayers() {
 
 // Game Config
 export async function loadGameConfigs() {
-  const { data, error } = await supabase.from("game_config").select("*");
+  const { data, error } = await supabase
+    .from("game_config")
+    .select("*")
+    .eq("group_id", _activeGroupId);
   if (error) { console.error("Error loading game configs:", error); return {}; }
   const map = {};
   data.forEach((c) => {
@@ -75,28 +85,42 @@ export async function loadGameConfigs() {
 }
 
 export async function loadRngDisabled() {
-  const { data, error } = await supabase.from("game_config").select("game_id").eq("rng_disabled", true);
+  const { data, error } = await supabase
+    .from("game_config")
+    .select("game_id")
+    .eq("rng_disabled", true)
+    .eq("group_id", _activeGroupId);
   if (error) { console.error("Error loading rng disabled:", error); return new Set(); }
   return new Set(data.map((r) => r.game_id));
 }
 
 export async function saveRngDisabled(gameId, disabled) {
-  // Try update first (existing row)
-  const { data } = await supabase.from("game_config").update({ rng_disabled: disabled }).eq("game_id", gameId).select();
+  // Try update first (existing row for this group)
+  const { data } = await supabase
+    .from("game_config")
+    .update({ rng_disabled: disabled })
+    .eq("game_id", gameId)
+    .eq("group_id", _activeGroupId)
+    .select();
   if (!data || data.length === 0) {
     // No existing row — insert with defaults
     const { error } = await supabase.from("game_config").insert({
-      game_id: gameId, victory_type: "absolute_winner", rng_disabled: disabled,
+      game_id: gameId, victory_type: "absolute_winner", rng_disabled: disabled, group_id: _activeGroupId,
     });
     if (error) console.error("Error saving rng disabled:", error);
   }
 }
 
 export async function saveCategory(gameId, category) {
-  const { data } = await supabase.from("game_config").update({ category: category || null }).eq("game_id", gameId).select();
+  const { data } = await supabase
+    .from("game_config")
+    .update({ category: category || null })
+    .eq("game_id", gameId)
+    .eq("group_id", _activeGroupId)
+    .select();
   if (!data || data.length === 0) {
     const { error } = await supabase.from("game_config").insert({
-      game_id: gameId, victory_type: "absolute_winner", category: category || null,
+      game_id: gameId, victory_type: "absolute_winner", category: category || null, group_id: _activeGroupId,
     });
     if (error) console.error("Error saving category:", error);
   }
@@ -121,12 +145,17 @@ export async function saveGameOverride(gameId, { owners, nombre, imageUrl, durac
       updates.jugadores_display = minJugadores && maxJugadores ? `${minJugadores}-${maxJugadores}` : null;
     }
   }
-  // Try update first to avoid NOT NULL violation on upsert
-  const { data } = await supabase.from("game_config").update(updates).eq("game_id", gameId).select();
+  // Try update first (scoped to this group)
+  const { data } = await supabase
+    .from("game_config")
+    .update(updates)
+    .eq("game_id", gameId)
+    .eq("group_id", _activeGroupId)
+    .select();
   if (!data || data.length === 0) {
     // No existing row — insert with defaults
     const { error } = await supabase.from("game_config").insert({
-      game_id: gameId, victory_type: "absolute_winner", ...updates,
+      game_id: gameId, victory_type: "absolute_winner", group_id: _activeGroupId, ...updates,
     });
     if (error) console.error("Error saving game override:", error);
   }
@@ -134,7 +163,15 @@ export async function saveGameOverride(gameId, { owners, nombre, imageUrl, durac
 
 // Custom games (user-created, not in hardcoded catalog)
 export async function saveCustomGame(game) {
-  const { error } = await supabase.from("game_config").upsert({
+  // Check if row already exists for this game+group
+  const { data: existing } = await supabase
+    .from("game_config")
+    .select("config_id")
+    .eq("game_id", game.id)
+    .eq("group_id", _activeGroupId)
+    .single();
+
+  const payload = {
     game_id: game.id,
     is_custom: true,
     custom_nombre: game.nombre,
@@ -147,13 +184,27 @@ export async function saveCustomGame(game) {
     parent_id: game.parentId || null,
     owners: game.owners || [],
     image_url: game.imageUrl || null,
-  }, { onConflict: "game_id" });
-  if (error) console.error("Error saving custom game:", error);
+    group_id: _activeGroupId,
+  };
+
+  if (existing) {
+    const { error } = await supabase
+      .from("game_config")
+      .update(payload)
+      .eq("config_id", existing.config_id);
+    if (error) console.error("Error updating custom game:", error);
+  } else {
+    const { error } = await supabase.from("game_config").insert(payload);
+    if (error) console.error("Error saving custom game:", error);
+  }
 }
 
 // Owner titles
 export async function loadOwnerTitles() {
-  const { data, error } = await supabase.from("owner_config").select("*");
+  const { data, error } = await supabase
+    .from("owner_config")
+    .select("*")
+    .eq("group_id", _activeGroupId);
   if (error) { console.error("Error loading owner titles:", error); return {}; }
   const map = {};
   data.forEach((o) => { map[o.owner_id] = o.title; });
@@ -161,22 +212,60 @@ export async function loadOwnerTitles() {
 }
 
 export async function saveOwnerTitle(ownerId, title) {
-  const { error } = await supabase.from("owner_config").upsert({
-    owner_id: ownerId, title,
-  }, { onConflict: "owner_id" });
-  if (error) console.error("Error saving owner title:", error);
+  // owner_config uses owner_id as PK — with multi-group we need to handle differently
+  // Check if row exists for this owner+group
+  const { data: existing } = await supabase
+    .from("owner_config")
+    .select("owner_id")
+    .eq("owner_id", ownerId)
+    .eq("group_id", _activeGroupId)
+    .single();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("owner_config")
+      .update({ title })
+      .eq("owner_id", ownerId)
+      .eq("group_id", _activeGroupId);
+    if (error) console.error("Error updating owner title:", error);
+  } else {
+    const { error } = await supabase.from("owner_config").insert({
+      owner_id: ownerId, title, group_id: _activeGroupId,
+    });
+    if (error) console.error("Error saving owner title:", error);
+  }
 }
 
 export async function saveGameConfig(gameId, victoryType, teamMode = null) {
-  const { error } = await supabase.from("game_config").upsert({
-    game_id: gameId, victory_type: victoryType, team_mode: teamMode,
-  }, { onConflict: "game_id" });
-  if (error) console.error("Error saving game config:", error);
+  // Check if row exists for this game+group
+  const { data: existing } = await supabase
+    .from("game_config")
+    .select("config_id")
+    .eq("game_id", gameId)
+    .eq("group_id", _activeGroupId)
+    .single();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("game_config")
+      .update({ victory_type: victoryType, team_mode: teamMode })
+      .eq("config_id", existing.config_id);
+    if (error) console.error("Error updating game config:", error);
+  } else {
+    const { error } = await supabase.from("game_config").insert({
+      game_id: gameId, victory_type: victoryType, team_mode: teamMode, group_id: _activeGroupId,
+    });
+    if (error) console.error("Error saving game config:", error);
+  }
 }
 
 // Game Sessions
 export async function loadGameSessions(gameId = null) {
-  let query = supabase.from("game_sessions").select("*").order("date", { ascending: false });
+  let query = supabase
+    .from("game_sessions")
+    .select("*")
+    .eq("group_id", _activeGroupId)
+    .order("date", { ascending: false });
   if (gameId) query = query.eq("game_id", gameId);
   const { data, error } = await query;
   if (error) { console.error("Error loading sessions:", error); return []; }
@@ -205,6 +294,7 @@ export async function createGameSession(session, participants) {
     notes: session.notes || null,
     is_official: session.isOfficial ?? true,
     expansions: session.expansions || [],
+    group_id: _activeGroupId,
   }).select().single();
   if (error) { console.error("Error creating session:", error); return null; }
 
@@ -256,14 +346,23 @@ export async function deleteGameSession(sessionId) {
 
 // FAQ
 export async function loadGameFaq(gameId) {
-  const { data, error } = await supabase.from("game_faq").select("*").eq("game_id", gameId).order("created_at", { ascending: true });
+  const { data, error } = await supabase
+    .from("game_faq")
+    .select("*")
+    .eq("game_id", gameId)
+    .eq("group_id", _activeGroupId)
+    .order("created_at", { ascending: true });
   if (error) { console.error("Error loading FAQ:", error); return []; }
   return data;
 }
 
 export async function addFaqEntry(entry) {
   const { data, error } = await supabase.from("game_faq").insert({
-    game_id: entry.gameId, question: entry.question, answer: entry.answer, is_house_rule: entry.isHouseRule || false,
+    game_id: entry.gameId,
+    question: entry.question,
+    answer: entry.answer,
+    is_house_rule: entry.isHouseRule || false,
+    group_id: _activeGroupId,
   }).select().single();
   if (error) { console.error("Error adding FAQ:", error); return null; }
   return data;
