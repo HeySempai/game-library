@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
@@ -13,9 +13,9 @@ function AppRouter() {
   const { user, loading: authLoading, recoveryMode } = useAuth();
   const { group, loading: groupLoading } = useGroup();
 
-  useEffect(() => {
-    if (group?.id) setActiveGroup(group.id);
-  }, [group]);
+  // Fijar el grupo activo ANTES de montar <App/>: sus efectos cargan datos filtrados por grupo
+  // y corren antes que los efectos de este componente.
+  if (group?.id) setActiveGroup(group.id);
 
   if (authLoading || groupLoading) {
     return (
@@ -28,7 +28,7 @@ function AppRouter() {
   if (!user) return <AuthPage />;
   if (recoveryMode) return <SetPasswordPage />;
   if (!group) return <OnboardingPage />;
-  return <App />;
+  return <App key={group.id} />;
 }
 
 createRoot(document.getElementById("root")).render(
