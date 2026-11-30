@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   List,
   ArrowUpDown,
+  Home,
 } from "lucide-react";
 import { initialGames } from "./data/games";
 import { imageMap } from "./data/images";
@@ -53,6 +54,12 @@ import SettingsPanel from "./components/SettingsPanel";
 import AccountPanel from "./components/AccountPanel";
 import { useAuth } from "./contexts/AuthContext";
 import GameHistoryPanel from "./components/GameHistoryPanel";
+import Sidebar from "./components/Sidebar";
+import RegisterPicker from "./components/RegisterPicker";
+import HomeView from "./views/HomeView";
+import PartidasView from "./views/PartidasView";
+import GrupoView from "./views/GrupoView";
+import { useSessionStats } from "./hooks/useSessionStats";
 
 function ListRow({ children, onClick }) {
   const ref = useRef(null);
@@ -113,6 +120,10 @@ function App() {
   const [showDice, setShowDice] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [view, setView] = useState("inicio"); // "inicio" | "catalogo" | "partidas" | "grupo"
+  const [showRegisterPicker, setShowRegisterPicker] = useState(false);
+  const [autoLogGameId, setAutoLogGameId] = useState(null);
+  const [ownersInitial, setOwnersInitial] = useState(null);
   const { profile } = useAuth();
   const [editingGame, setEditingGame] = useState(null);
   const [typeFilter, setTypeFilter] = useState("all"); // "all" | "base" | "extras"
@@ -129,6 +140,11 @@ function App() {
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const sessionStats = useSessionStats(allSessions);
+  const myName = profile?.display_name || "";
+  const refreshSessions = useCallback(() => { loadGameSessions().then((s) => setAllSessions(s)); }, []);
+  const navigate = useCallback((v) => { setView(v); setShowMobileMenu(false); window.scrollTo({ top: 0, behavior: "smooth" }); }, []);
+  const openGame = useCallback((g, withLog = false) => { setAutoLogGameId(withLog ? g.id : null); setSelectedGame(g); }, []);
 
   // Load all data from Supabase on mount
   useEffect(() => {
@@ -330,6 +346,7 @@ function App() {
         else if (showSettings) setShowSettings(false);
         else if (showAccount) setShowAccount(false);
         else if (showHistory) setShowHistory(false);
+        else if (showRegisterPicker) setShowRegisterPicker(false);
       }
       if (selectedGame) {
         if (e.key === "ArrowLeft") navigateGame(-1);
@@ -338,7 +355,7 @@ function App() {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [selectedGame, editingGame, showAddForm, showQuickPicker, showMarathon, showLeaderboard, showOwners, showSettings, showAccount, showHistory, navigateGame]);
+  }, [selectedGame, editingGame, showAddForm, showQuickPicker, showMarathon, showLeaderboard, showOwners, showSettings, showAccount, showHistory, showRegisterPicker, navigateGame]);
 
   const handleConfigChange = (gameId, config) => {
     setGameConfigs((prev) => ({ ...prev, [gameId]: config }));
@@ -433,7 +450,8 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f9fa]">
+    <div className="min-h-screen bg-white sm:pl-[76px]">
+      <Sidebar view={view} onNavigate={navigate} onQuickGame={() => setShowQuickPicker(true)} onRegister={() => setShowRegisterPicker(true)} />
       {/* Header */}
       <header className={`sticky top-0 z-40 transition-all duration-300 ${scrolled ? "bg-white/70 backdrop-blur-md border-b border-gray-100 shadow-sm" : "bg-transparent border-b border-transparent"}`}>
         <div className="max-w-[90rem] mx-auto px-3 sm:px-5 py-2 sm:py-3">
@@ -444,7 +462,7 @@ function App() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); if (view !== "catalogo") setView("catalogo"); }}
                 placeholder="Buscar"
                 className="w-full sm:max-w-md bg-gray-200/70 rounded-full pl-11 pr-5 py-2.5 sm:py-3 text-sm text-gray-900 placeholder-gray-500 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:outline-none transition-all"
               />
@@ -474,37 +492,22 @@ function App() {
               </button>
             </div>
 
-            {/* Desktop: all action buttons */}
-            <div className="hidden sm:flex items-center gap-1.5">
-              <button onClick={() => setShowOwners(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Owners">
-                <UsersIcon size={18} />
+            {/* Desktop: acciones */}
+            <div className="hidden sm:flex items-center gap-2">
+              {view === "catalogo" && (
+                <button onClick={() => setShowAddForm(true)} className="flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors cursor-pointer">
+                  <Plus size={16} />
+                  <span>Agregar juego</span>
+                </button>
+              )}
+              <button onClick={() => setShowRegisterPicker(true)} className="flex items-center gap-1.5 h-10 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold shadow-[0_6px_16px_rgba(234,88,12,0.25)] transition-colors cursor-pointer">
+                <Trophy size={16} />
+                <span>Registrar partida</span>
               </button>
-              <button onClick={() => setShowQuickPicker(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Quick Game">
-                <Zap size={18} />
-              </button>
-              <button onClick={() => setShowMarathon(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Maratón">
-                <Route size={18} />
-              </button>
-              <button onClick={() => setShowDice(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Dados">
-                <Dices size={18} />
-              </button>
-              <button onClick={() => setShowLeaderboard(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Leaderboard">
-                <Trophy size={18} />
-              </button>
-              <button onClick={() => setShowHistory(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Historial">
-                <History size={18} />
-              </button>
-              <button onClick={() => setShowSettings(true)} className="p-2 rounded-xl text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer" title="Configuración">
-                <Settings size={18} />
-              </button>
-              <button onClick={() => setShowAccount(true)} className="p-1 rounded-full hover:ring-2 hover:ring-orange-200 transition-all cursor-pointer" title="Mi cuenta">
+              <button onClick={() => setShowAccount(true)} className="ml-1 p-0.5 rounded-full ring-2 ring-orange-300 hover:ring-orange-500 transition-all cursor-pointer" title="Mi cuenta">
                 {profile?.avatar_url
-                  ? <img src={profile.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
-                  : <span className="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-xs font-semibold">{(profile?.display_name || "?").slice(0, 2).toUpperCase()}</span>}
-              </button>
-              <button onClick={() => setShowAddForm(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-medium transition-colors cursor-pointer">
-                <Plus size={16} />
-                <span>Agregar</span>
+                  ? <img src={profile.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
+                  : <span className="w-9 h-9 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-xs font-semibold">{(profile?.display_name || "?").slice(0, 2).toUpperCase()}</span>}
               </button>
             </div>
           </div>
@@ -513,7 +516,11 @@ function App() {
           {showMobileMenu && (
             <div className="sm:hidden mt-2 bg-white rounded-xl border border-gray-100 shadow-lg overflow-hidden">
               {[
-                { label: "Owners", icon: UsersIcon, action: () => { setShowOwners(true); setShowMobileMenu(false); } },
+                { label: "Inicio", icon: Home, action: () => navigate("inicio") },
+                { label: "Catálogo", icon: LayoutGrid, action: () => navigate("catalogo") },
+                { label: "Partidas", icon: Trophy, action: () => navigate("partidas") },
+                { label: "Grupo", icon: UsersIcon, action: () => navigate("grupo") },
+                { label: "Registrar partida", icon: Plus, action: () => { setShowRegisterPicker(true); setShowMobileMenu(false); } },
                 { label: "Quick Game", icon: Zap, action: () => { setShowQuickPicker(true); setShowMobileMenu(false); } },
                 { label: "Maratón", icon: Route, action: () => { setShowMarathon(true); setShowMobileMenu(false); } },
                 { label: "Dados", icon: Dices, action: () => { setShowDice(true); setShowMobileMenu(false); } },
@@ -535,7 +542,7 @@ function App() {
           )}
 
           {/* Mobile compact filters panel */}
-          {showMobileFilters && (
+          {showMobileFilters && view === "catalogo" && (
             <div className="sm:hidden mt-2 space-y-3 pb-1">
               {/* Owner avatars */}
               <div className="flex items-center gap-2">
@@ -631,7 +638,7 @@ function App() {
           )}
 
           {/* Desktop filters */}
-          <div className="hidden sm:flex items-center flex-wrap gap-x-5 gap-y-2 mt-3 pt-3 border-t border-gray-100">
+          <div className={`${view === "catalogo" ? "hidden sm:flex" : "hidden"} items-center flex-wrap gap-x-5 gap-y-2 mt-3 pt-3 border-t border-gray-100`}>
             {/* Owner avatars */}
             <div className="flex items-center gap-2 shrink-0">
               <UserCircle size={15} className="text-gray-400 shrink-0" />
@@ -733,6 +740,8 @@ function App() {
         </div>
       </header>
 
+      {view === "catalogo" ? (
+        <>
       {/* Stats */}
       <div className="max-w-[90rem] mx-auto px-3 sm:px-5 py-2 sm:py-3">
         <div className="flex items-center justify-between">
@@ -893,6 +902,24 @@ function App() {
           </div>
         )}
       </main>
+        </>
+      ) : (
+        <main className="max-w-[90rem] mx-auto px-3 sm:px-5 py-4 sm:py-6">
+          {view === "inicio" && (
+            <HomeView games={games} stats={sessionStats} gameStats={gameStats} myName={myName}
+              onQuickGame={() => setShowQuickPicker(true)} onMarathon={() => setShowMarathon(true)} onDice={() => setShowDice(true)}
+              onOpenGame={(g) => openGame(g)} onNavigate={navigate} />
+          )}
+          {view === "partidas" && (
+            <PartidasView games={games} stats={sessionStats} myName={myName} onOpenGame={(g) => openGame(g)} onOpenHistory={() => setShowHistory(true)} />
+          )}
+          {view === "grupo" && (
+            <GrupoView games={games} stats={sessionStats}
+              onOpenOwner={(id) => { setOwnersInitial(id); setShowOwners(true); }}
+              onOpenAccount={() => setShowAccount(true)} onOpenSettings={() => setShowSettings(true)} />
+          )}
+        </main>
+      )}
 
       {/* Modals */}
       {selectedGame && (
@@ -903,8 +930,10 @@ function App() {
           category={categoryMap[selectedGame.id]}
           gameConfig={gameConfigs[selectedGame.id]}
           players={players}
-          onClose={() => setSelectedGame(null)}
+          onClose={() => { setSelectedGame(null); setAutoLogGameId(null); }}
           onEdit={() => setEditingGame(selectedGame)}
+          autoOpenLog={autoLogGameId === selectedGame.id}
+          onSessionCreated={refreshSessions}
         />
       )}
       {editingGame && (
@@ -928,7 +957,8 @@ function App() {
           games={games}
           victories={victories}
           players={players}
-          onClose={() => setShowOwners(false)}
+          initialOwner={ownersInitial}
+          onClose={() => { setShowOwners(false); setOwnersInitial(null); }}
           onAddGame={(game, action, preloadOwner) => {
             if (action === "update" && game) {
               setGames((prev) => prev.map((g) => g.id === game.id ? game : g));
@@ -951,6 +981,11 @@ function App() {
       {showDice && <DiceRoller onClose={() => setShowDice(false)} />}
       {showSettings && <SettingsPanel games={games} onClose={() => setShowSettings(false)} />}
       {showAccount && <AccountPanel onClose={() => setShowAccount(false)} />}
+      {showRegisterPicker && (
+        <RegisterPicker games={games} gameStats={gameStats}
+          onPick={(g) => { setShowRegisterPicker(false); openGame(g, true); }}
+          onClose={() => setShowRegisterPicker(false)} />
+      )}
     </div>
   );
 }

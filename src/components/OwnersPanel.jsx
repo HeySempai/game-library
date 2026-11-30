@@ -28,8 +28,8 @@ function getRandomTitle(currentTitle) {
   return filtered[Math.floor(Math.random() * filtered.length)];
 }
 
-export default function OwnersPanel({ ownersData, games, victories, players, onClose, onAddGame, onRemoveOwnerFromGame }) {
-  const [selectedOwner, setSelectedOwner] = useState(null);
+export default function OwnersPanel({ initialOwner = null, ownersData, games, victories, players, onClose, onAddGame, onRemoveOwnerFromGame }) {
+  const [selectedOwner, setSelectedOwner] = useState(initialOwner);
   const [collectionView, setCollectionView] = useState("list");
   const [activeTab, setActiveTab] = useState("games");
   const [titles, setTitles] = useState(() => getDefaultTitles(ownersData));

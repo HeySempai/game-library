@@ -94,12 +94,12 @@ function ExpansionCarousel({ expansions, tipoBadge, onExpansionClick }) {
   );
 }
 
-export default function GameDetail({ game, expansions, allGames, category, onClose, onEdit, gameConfig, players, onSessionCreated }) {
+export default function GameDetail({ game, expansions, allGames, category, onClose, onEdit, gameConfig, players, onSessionCreated, autoOpenLog }) {
   if (!game) return null;
 
   const [sessions, setSessions] = useState([]);
   const [participantsMap, setParticipantsMap] = useState({});
-  const [showLogForm, setShowLogForm] = useState(false);
+  const [showLogForm, setShowLogForm] = useState(!!autoOpenLog);
   const [logFormExpansion, setLogFormExpansion] = useState(null);
   const [editingSession, setEditingSession] = useState(null);
   const [editingParticipants, setEditingParticipants] = useState(null);
